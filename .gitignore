@@ -1,0 +1,31 @@
+# Dépendances
+node_modules/
+.pnpm-store/
+
+# Build
+dist/
+client/dev-dist/
+*.tsbuildinfo
+
+# Configuration locale et secrets
+.env
+.env.*
+!.env.example
+certs/
+*.pem
+
+# Données
+uploads/
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.backup
+
+# Divers
+*.log
+coverage/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

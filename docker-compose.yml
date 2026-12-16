@@ -1,0 +1,76 @@
+# SnackFlow : installation complète (application + PostgreSQL + HTTPS optionnel)
+#
+#   Le plus simple :  curl -fsSL https://raw.githubusercontent.com/NexaFlowFrance/snackflow/main/install.sh | sudo bash
+#
+#   À la main :       cp .env.example .env      # puis remplissez les valeurs
+#                     docker compose up -d
+#
+# L'application écoute sur http://localhost:3000 (port modifiable via SNACKFLOW_PORT).
+# Pour le HTTPS automatique (Let's Encrypt), renseignez DOMAIN et COMPOSE_PROFILES=https
+# dans .env : le service Caddy ci-dessous s'occupe des certificats.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: snackflow
+      POSTGRES_USER: snackflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U snackflow -d snackflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    # Image publiée par NexaFlow ; « docker compose build » la reconstruit depuis les sources.
+    image: ghcr.io/nexaflowfrance/snackflow:latest
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://snackflow:${POSTGRES_PASSWORD}@db:5432/snackflow
+      # Fuseau horaire du restaurant : horaires d'ouverture et créneaux en dépendent
+      TZ: ${TZ:-Europe/Paris}
+    ports:
+      - "${SNACKFLOW_BIND:-0.0.0.0}:${SNACKFLOW_PORT:-3000}:3000"
+    volumes:
+      - uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  # HTTPS automatique (activé avec COMPOSE_PROFILES=https et DOMAIN dans .env)
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  uploads:
+  caddy-data:
+  caddy-config:
